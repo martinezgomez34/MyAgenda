@@ -6,6 +6,9 @@ import '../network/api_client.dart';
 import '../../features/users/data/datasources/auth_remote_datasource.dart';
 import '../../features/users/data/repositories/auth_repository_impl.dart';
 import '../../features/users/domain/repositories/auth_repository.dart';
+import '../../features/group/data/datasources/group_remote_datasource.dart';
+import '../../features/group/data/repositories/group_repository_impl.dart';
+import '../../features/group/domain/repositories/group_repository.dart';
 
 class ServiceLocator {
   static final ServiceLocator _instance = ServiceLocator._internal();
@@ -17,11 +20,13 @@ class ServiceLocator {
 
   // DataSources
   late final AuthRemoteDataSource authRemoteDataSource;
-  late final AgendaRemoteDataSource agendaRemoteDataSource; // NUEVO
-
+  late final AgendaRemoteDataSource agendaRemoteDataSource;
   // Repositories
   late final AuthRepository authRepository;
-  late final AgendaRepository agendaRepository; // NUEVO
+  late final AgendaRepository agendaRepository;
+  // Grupos
+  late final GroupRemoteDataSource groupRemoteDataSource;
+  late final GroupRepository groupRepository;
 
   void setup() {
     final httpClient = http.Client();
@@ -31,8 +36,12 @@ class ServiceLocator {
     authRemoteDataSource = AuthRemoteDataSource(apiClient: apiClient);
     authRepository = AuthRepositoryImpl(remoteDataSource: authRemoteDataSource);
 
-    // Agenda (NUEVO)
+    // Agenda
     agendaRemoteDataSource = AgendaRemoteDataSource(apiClient: apiClient);
     agendaRepository = AgendaRepositoryImpl(remoteDataSource: agendaRemoteDataSource);
+
+    // Grupos
+    groupRemoteDataSource = GroupRemoteDataSource(apiClient: apiClient);
+    groupRepository = GroupRepositoryImpl(remoteDataSource: groupRemoteDataSource);
   }
 }

@@ -1,3 +1,5 @@
+import 'package:agenda/features/agenda/presentation/providers/agenda_provider.dart';
+import 'package:agenda/features/group/presentation/provider/group_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:device_preview/device_preview.dart';
@@ -8,7 +10,7 @@ import 'core/navigation/app_routes.dart';
 import 'features/users/presentation/providers/auth_provider.dart';
 
 void main() {
-  // Inicializamos nuestra Inyección de Dependencias Manual
+
   ServiceLocator().setup();
 
   runApp(
@@ -16,13 +18,12 @@ void main() {
       enabled: !kReleaseMode,
       builder: (context) => MultiProvider(
         providers: [
-          // Creamos el Provider inyectando el repositorio desde el ServiceLocator
-          ChangeNotifierProvider(
-            create: (_) => AuthProvider(
-              repository: ServiceLocator().authRepository,
-            ),
-          ),
+          ChangeNotifierProvider(create: (_) => AuthProvider(repository: ServiceLocator().authRepository)),
+          ChangeNotifierProvider(create: (_) => AgendaProvider(repository: ServiceLocator().agendaRepository)),
+          // ¡NUEVO PROVIDER!
+          ChangeNotifierProvider(create: (_) => GroupProvider(repository: ServiceLocator().groupRepository)),
         ],
+
         child: const MiAgendaApp(),
       ),
     ),
@@ -37,18 +38,16 @@ class MiAgendaApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Mi Agenda App',
-      // Soporte para Device Preview (requisito)
+
       locale: DevicePreview.locale(context),
       builder: DevicePreview.appBuilder,
 
-      // Material Theme 3.0 (requisito)
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: Colors.deepPurple,
-        fontFamily: 'Roboto', // Asegura consistencia tipográfica
+        fontFamily: 'Roboto',
       ),
 
-      // Navegación 1.0 (requisito)
       initialRoute: AppRoutes.login,
       onGenerateRoute: AppRoutes.generateRoute,
     );

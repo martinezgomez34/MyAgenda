@@ -1,6 +1,8 @@
 import 'dart:convert';
 import '../../../../core/network/api_client.dart';
 import '../models/agenda_model.dart';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
 
 class AgendaRemoteDataSource {
   final ApiClient apiClient;
@@ -8,13 +10,15 @@ class AgendaRemoteDataSource {
   AgendaRemoteDataSource({required this.apiClient});
 
   Future<List<AgendaModel>> getAgendas() async {
-    final response = await apiClient.get('/agenda/');
+    // 💥 TRUCO CACHE-BUSTER: Agregamos el timestamp actual al final de la URL
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final response = await apiClient.get('/agenda/?t=$timestamp');
 
     if (response.statusCode == 200) {
       final List<dynamic> jsonList = jsonDecode(response.body);
       return jsonList.map((json) => AgendaModel.fromJson(json)).toList();
     } else {
-      throw Exception('Error al cargar agendas');
+      throw Exception('Error al cargar las agendas');
     }
   }
 
@@ -22,7 +26,7 @@ class AgendaRemoteDataSource {
     final response = await apiClient.post('/agenda/', body: {
       'titulo': titulo,
       'descripcion': descripcion,
-      'tipo': tipo,
+      'clase': tipo,
     });
 
     if (response.statusCode == 200 || response.statusCode == 201) {
@@ -32,7 +36,6 @@ class AgendaRemoteDataSource {
     }
   }
 
-  // ... (código anterior)
 
   Future<void> deleteAgenda(int id) async {
     final response = await apiClient.delete('/agenda/$id');
@@ -42,21 +45,36 @@ class AgendaRemoteDataSource {
       throw Exception('Error al eliminar la agenda');
     }
   }
-  // ... métodos anteriores (get, create, delete)
 
-  Future<bool> uploadMedia(int agendaId, String filePath) async {
-    // Usamos el endpoint que definiste en la API: /agenda/{id}/media
-    final response = await apiClient.postMultipart('/agenda/$agendaId/media', filePath);
+  Future<bool> uploadMedia(int agendaId, Uint8List bytes, String fileName) async {
+    // 🚀 Cambiamos 'fileField' a 'archivo' para que coincida exactamente con lo que pide tu FastAPI
+    final response = await apiClient.postMultipartBytes(
+      '/agenda/$agendaId/media',
+      bytes,
+      fileName,
+      fileField: 'archivo', // 🔥 ¡ESTA ES LA LLAVE DE LA VICTORIA!
+    );
 
-    // Evaluamos el status code (Requisito de 5 pts en Cliente HTTP)
     if (response.statusCode == 200 || response.statusCode == 201) {
-      return true; // Subida exitosa
-    } else if (response.statusCode == 413) {
-      throw Exception('El archivo es demasiado grande (Máximo 10MB)');
+      return true;
     } else {
-      throw Exception('Error al subir el archivo');
+      print('🚨 FASTAPI RECHAZÓ EL ARCHIVO. MOTIVO: ${response.body}');
+      throw Exception('Error al subir el archivo al servidor: ${response.statusCode}');
     }
   }
 
-// Agrega el delete aquí usando apiClient.delete() si lo agregaste al ApiClient
+  Future<void> updateAgenda(int id, String titulo, String descripcion, String tipo) async {
+    // Usamos apiClient en lugar de http directo
+    final response = await apiClient.put('/agenda/$id', body: {
+      'titulo': titulo,
+      'descripcion': descripcion,
+      'clase': tipo,
+    });
+
+    // Asumimos que 200 o 204 es éxito
+    if (response.statusCode != 200 && response.statusCode != 204) {
+      throw Exception('Error al actualizar la agenda: ${response.statusCode}');
+    }
+  }
+
 }

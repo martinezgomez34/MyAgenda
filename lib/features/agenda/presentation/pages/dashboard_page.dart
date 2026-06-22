@@ -1,3 +1,4 @@
+import 'package:agenda/features/group/presentation/provider/group_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -5,7 +6,9 @@ import 'package:file_picker/file_picker.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../users/presentation/providers/auth_provider.dart';
 import '../providers/agenda_provider.dart';
-
+import '../../domain/entities/agenda_entity.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'dart:typed_data';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -18,14 +21,27 @@ class _DashboardPageState extends State<DashboardPage> {
   String _filtroSeleccionado = 'General';
   final List<String> _filtros = ['General', 'Tareas', 'Apuntes', 'Investigación'];
 
+  final _tituloController = TextEditingController();
+  final _descripcionController = TextEditingController();
+  String _tipoSeleccionado = 'tarea';
+
   @override
   void initState() {
     super.initState();
     // Buenas prácticas: Llamar a la API justo después de que se construye la vista
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AgendaProvider>().fetchAgendas();
+      context.read<GroupProvider>().fetchGroups();
     });
   }
+
+  @override
+  void dispose() {
+    // El método dispose vive totalmente AFUERA y separado del initState
+    _tituloController.dispose();
+    _descripcionController.dispose();
+    super.dispose(); // <-- El super.dispose() va obligatoriamente al final aquí
+  } // <-- ESTE CORCHETE CIERRA EL `dispose`
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +49,27 @@ class _DashboardPageState extends State<DashboardPage> {
     final agendaProvider = context.watch<AgendaProvider>();
     final agendas = agendaProvider.agendas;
     final isLoading = agendaProvider.isLoading;
+
+    final groupProvider = context.watch<GroupProvider>();
+    final grupos = groupProvider.groups;
+    final isGroupLoading = groupProvider.isLoading;
+
+    // 🔥 NUEVO: Escuchamos la autenticación para obtener el nombre
+    final authProvider = context.watch<AuthProvider>();
+    // Ajusta "user?.nombre" según cómo se llame la propiedad en tu modelo de usuario
+    final nombreUsuario = authProvider.user?.nombre ?? 'Luis';
+
+    // 🔥 NUEVO: Lógica de filtrado en tiempo real
+    List<AgendaEntity> agendasFiltradas = agendas;
+
+    if (_filtroSeleccionado != 'General') {
+      // Convertimos el filtro visual al formato de tu base de datos
+      String tipoBD = _filtroSeleccionado.toLowerCase();
+      if (tipoBD == 'tareas') tipoBD = 'tarea';
+      if (tipoBD == 'apuntes') tipoBD = 'apunte';
+
+      agendasFiltradas = agendas.where((agenda) => agenda.tipo.toLowerCase() == tipoBD).toList();
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F7), // Color de fondo limpio (estilo iOS/Material 3)
@@ -47,8 +84,8 @@ class _DashboardPageState extends State<DashboardPage> {
             foregroundColor: Colors.white,
             flexibleSpace: FlexibleSpaceBar(
               titlePadding: const EdgeInsets.only(left: 20, bottom: 16),
-              title: const Text(
-                'Hola, Usuario 👋',
+              title: Text(
+                'Hola, $nombreUsuario 👋',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
               ),
               background: Container(
@@ -93,25 +130,31 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
 
           // 4. Grid de Tarjetas de Grupos (Requisito visual)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2, // Dos columnas
-                crossAxisSpacing: 15,
-                mainAxisSpacing: 15,
-                childAspectRatio: 1.3, // Proporción de la tarjeta
-              ),
-              delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                  // Datos dummy para grupos, ya que luego haremos su feature
-                  final colores = [Colors.orangeAccent, Colors.lightBlueAccent, Colors.pinkAccent];
-                  return _buildGroupCard('Grupo ${index + 1}', colores[index % 3]);
-                },
-                childCount: 2, // Mostrar 2 grupos por ahora
+          if (isGroupLoading)
+            const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
+          else if (grupos.isEmpty)
+            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(20), child: Text('No hay grupos.')))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 15,
+                  mainAxisSpacing: 15,
+                  childAspectRatio: 1.3,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                    final grupo = grupos[index];
+                    final colores = [Colors.orangeAccent, Colors.lightBlueAccent, Colors.pinkAccent, Colors.purpleAccent];
+
+                    return _buildGroupCard(grupo.nombre, colores[index % colores.length]);
+                  },
+                  childCount: grupos.length,
+                ),
               ),
             ),
-          ),
 
           // 5. Título de Sección de Agendas
           const SliverToBoxAdapter(
@@ -144,18 +187,19 @@ class _DashboardPageState extends State<DashboardPage> {
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                       (context, index) {
-                    final agenda = agendas[index];
 
+                    final agenda = agendasFiltradas[index];
                     // CORRECCIÓN: Ahora pasamos context, agenda.id y los demás datos
                     return _buildAgendaCard(
                         context,
                         agenda.id,
                         agenda.titulo,
                         agenda.tipo,
-                        agenda.descripcion
+                        agenda.descripcion,
+                        agenda.media
                     );
                   },
-                  childCount: agendas.length,
+                  childCount: agendasFiltradas.length,
                 ),
               ),
             ),
@@ -244,9 +288,13 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildAgendaCard(BuildContext context, int id, String titulo, String tipo, String descripcion) {
+  Widget _buildAgendaCard(BuildContext context, int id, String titulo, String tipo, String descripcion, String? media) {
     // Escuchamos si ESTE item en particular o la app general está subiendo algo
     final isUploading = context.watch<AgendaProvider>().isUploading;
+
+    print('Agenda ID: $id | Título: $titulo | Media: $media');
+
+    final tieneArchivo = media != null && media.isNotEmpty;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12.0),
@@ -265,88 +313,294 @@ class _DashboardPageState extends State<DashboardPage> {
             Text(descripcion, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 8),
 
-            // Botón para adjuntar archivo
-            OutlinedButton.icon(
-              icon: const Icon(Icons.attach_file, size: 16),
-              label: const Text('Adjuntar PDF/Imagen', style: TextStyle(fontSize: 12)),
-              onPressed: isUploading ? null : () async {
-                // 1. Abrimos el selector de archivos nativo
-                FilePickerResult? result = await FilePicker.platform.pickFiles(
-                  type: FileType.custom,
-                  allowedExtensions: ['jpg', 'png', 'pdf', 'webp', 'gif'], // Tipos permitidos por tu API
-                );
+            // Botón para adjuntar archiv
+            Wrap(
+              spacing: 8.0, // Espacio horizontal entre botones
+              runSpacing: 8.0, // Espacio vertical si se amontonan
+              children: [
+                // Tu botón original de adjuntar (ahora más pequeño)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.attach_file, size: 16),
+                  label: Text(tieneArchivo ? 'Reemplazar' : 'Adjuntar', style: const TextStyle(fontSize: 12)),
+                  onPressed: isUploading ? null : () async {
+                    // 1. Abrimos el selector obligando a que traiga los bytes (withData: true)
+                    FilePickerResult? result = await FilePicker.platform.pickFiles(
+                      type: FileType.custom,
+                      allowedExtensions: ['jpg', 'png', 'pdf', 'webp', 'gif'],
+                      withData: true, // 🔥 ESTO ES VITAL PARA WEB
+                    );
 
-                if (result != null && result.files.single.path != null) {
-                  final path = result.files.single.path!;
+                    // 🚨 CERO PATHS AQUÍ: Solo preguntamos por los bytes
+                    if (result != null && result.files.single.bytes != null) {
+                      final fileBytes = result.files.single.bytes!;
+                      final fileName = result.files.single.name;
 
-                  // 2. Usamos context.read para ejecutar la subida (Provider)
-                  if (context.mounted) {
-                    final exito = await context.read<AgendaProvider>().uploadFileToAgenda(id, path);
+                      // 2. Usamos context.read para ejecutar la subida
+                      if (context.mounted) {
+                        final exito = await context.read<AgendaProvider>().uploadFileToAgenda(id, fileBytes, fileName);
 
-                    if (exito && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Archivo subido con éxito 🚀'), backgroundColor: Colors.green),
-                      );
-                    } else if (context.mounted) {
-                      final error = context.read<AgendaProvider>().errorMessage;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error ?? 'Error al subir'), backgroundColor: Colors.red),
-                      );
+                        if (exito && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Archivo subido con éxito 🚀'), backgroundColor: Colors.green),
+                          );
+                        } else if (context.mounted) {
+                          final error = context.read<AgendaProvider>().errorMessage;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(error ?? 'Error al subir'), backgroundColor: Colors.red),
+                          );
+                        }
+                      }
                     }
-                  }
-                }
-              },
+
+                  },
+                ),
+
+                // 🔥 EL NUEVO BOTÓN PARA VER EL ARCHIVO
+                if (tieneArchivo)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.tertiary,
+                    ),
+                    icon: const Icon(Icons.remove_red_eye, size: 16),
+                    label: const Text('Ver Archivo', style: TextStyle(fontSize: 12)),
+                    onPressed: () async {
+                      // Construimos la URL completa
+                      final urlString = 'http://107.23.198.50/$media';
+                      final uri = Uri.parse(urlString);
+
+                      // 🔥 Usamos url_launcher para abrirla
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      } else {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('No se pudo abrir el archivo'), backgroundColor: Colors.red),
+                          );
+                        }
+                      }
+                    },
+                  ),
+              ],
             ),
           ],
         ),
         // Botón de eliminar con Diálogo
-        trailing: IconButton(
-          icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-          onPressed: () {
-            // Mostrar diálogo de confirmación
-            showDialog(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text('Eliminar Agenda'),
-                content: const Text('¿Estás seguro de que deseas eliminar este elemento?'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext), // Cierra el diálogo
-                    child: const Text('Cancelar'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min, // Evita que el Row ocupe todo el ancho
+          children: [
+            // ✏️ NUEVO BOTÓN DE EDITAR
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, color: Colors.blue),
+              onPressed: () {
+                _mostrarModalEditarAgenda(context, id, titulo, descripcion, tipo);
+              },
+            ),
+            // 🗑️ TU BOTÓN DE ELIMINAR ACTUAL
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('Eliminar Agenda'),
+                    content: const Text('¿Estás seguro de que deseas eliminar este elemento?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Cancelar'),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                        onPressed: () async {
+                          Navigator.pop(dialogContext);
+                          final exito = await context.read<AgendaProvider>().deleteAgenda(id);
+                          if (exito && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Eliminado correctamente')),
+                            );
+                          }
+                        },
+                        child: const Text('Eliminar'),
+                      ),
+                    ],
                   ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-                    onPressed: () async {
-                      Navigator.pop(dialogContext); // Cierra el diálogo primero
-
-                      // Llama al DELETE usando context.read
-                      final exito = await context.read<AgendaProvider>().deleteAgenda(id);
-
-                      if (exito && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Eliminado correctamente')),
-                        );
-                      }
-                    },
-                    child: const Text('Eliminar'),
-                  ),
-                ],
-              ),
-            );
-          },
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 
   void _mostrarModalCrearAgenda(BuildContext context) {
+    // Limpiamos los campos cada vez que se abre el modal
+    _tituloController.clear();
+    _descripcionController.clear();
+    _tipoSeleccionado = 'tarea';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => const _CrearAgendaModal(),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom, // Evita que el teclado tape el botón
+          top: 20, left: 20, right: 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Crear Nueva Agenda', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 20),
+
+            // Campo de Título conectado
+            TextField(
+              controller: _tituloController,
+              decoration: const InputDecoration(labelText: 'Título', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+
+            // Campo de Descripción conectado
+            TextField(
+              controller: _descripcionController,
+              decoration: const InputDecoration(labelText: 'Descripción', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+
+            // Selector (Dropdown) para cumplir con el parámetro "tipo" de tu FastAPI
+            DropdownButtonFormField<String>(
+              value: _tipoSeleccionado,
+              decoration: const InputDecoration(labelText: 'Tipo de Agenda', border: OutlineInputBorder()),
+              items: ['tarea', 'apunte', 'investigación']
+                  .map((tipo) => DropdownMenuItem(value: tipo, child: Text(tipo)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) _tipoSeleccionado = value;
+              },
+            ),
+            const SizedBox(height: 20),
+
+            // Botón de guardar con la lógica real
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                onPressed: () async {
+                  final titulo = _tituloController.text.trim();
+                  final desc = _descripcionController.text.trim();
+
+                  // Validación básica antes de gastar datos de red
+                  if (titulo.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('El título es obligatorio ⚠️'), backgroundColor: Colors.orange),
+                    );
+                    return;
+                  }
+
+                  // 🚀 LLAMADA REAL AL PROVIDER: Envía los datos a la API
+                  await context.read<AgendaProvider>().addAgenda(titulo, desc, _tipoSeleccionado);
+
+                  if (context.mounted) {
+                    Navigator.pop(context); // Cierra el modal de abajo
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Agenda creada con éxito 🚀'), backgroundColor: Colors.green),
+                    );
+                  }
+                },
+                child: const Text('Guardar'),
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _mostrarModalEditarAgenda(BuildContext context, int id, String tituloActual, String descActual, String tipoActual) {
+    // 1. Rellenamos los campos con los datos actuales
+    _tituloController.text = tituloActual;
+    _descripcionController.text = descActual;
+    _tipoSeleccionado = tipoActual.toLowerCase(); // Aseguramos minúsculas para el dropdown
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+          top: 20, left: 20, right: 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Editar Agenda', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 20),
+
+            TextField(
+              controller: _tituloController,
+              decoration: const InputDecoration(labelText: 'Título', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+
+            TextField(
+              controller: _descripcionController,
+              decoration: const InputDecoration(labelText: 'Descripción', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 10),
+
+            DropdownButtonFormField<String>(
+              value: _tipoSeleccionado,
+              decoration: const InputDecoration(labelText: 'Tipo de Agenda', border: OutlineInputBorder()),
+              items: ['tarea', 'apunte', 'investigación', 'personalizado']
+                  .map((tipo) => DropdownMenuItem(value: tipo, child: Text(tipo)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) _tipoSeleccionado = value;
+              },
+            ),
+            const SizedBox(height: 20),
+
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                onPressed: () async {
+                  final titulo = _tituloController.text.trim();
+                  final desc = _descripcionController.text.trim();
+
+                  if (titulo.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('El título es obligatorio ⚠️'), backgroundColor: Colors.orange),
+                    );
+                    return;
+                  }
+
+                  // 🚀 LLAMADA REAL AL PROVIDER: Actualiza la agenda usando el ID
+                  final exito = await context.read<AgendaProvider>().updateAgenda(id, titulo, desc, _tipoSeleccionado);
+
+                  if (context.mounted) {
+                    Navigator.pop(context); // Cierra el modal
+                    if (exito) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Agenda actualizada 🚀'), backgroundColor: Colors.green),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Actualizar Guardar'),
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
     );
   }
 }

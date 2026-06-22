@@ -1,3 +1,4 @@
+import 'package:agenda/core/navigation/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -70,16 +71,28 @@ class _LoginPageState extends State<LoginPage> {
                       onPressed: isLoading
                           ? null
                           : () async {
-                        // context.read obtiene la instancia sin escuchar para ejecutar una acción [cite: 15]
                         final success = await context.read<AuthProvider>().login(
                           _usuarioController.text,
                           _passwordController.text,
                         );
+
                         if (success && context.mounted) {
-                          // Navegación 1.0 al dashboard (lo haremos luego)
-                          // Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const DashboardPage()));
+                          // ➡️ AQUÍ SE HACE LA MAGIA: Cambia la vista al Dashboard usando tu AppRoutes
+                          Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('¡Bienvenido!')),
+                            const SnackBar(
+                              content: Text('¡Bienvenido de vuelta! 🎉'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        } else if (context.mounted) {
+                          final error = context.read<AuthProvider>().errorMessage;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(error ?? 'Credenciales inválidas'),
+                              backgroundColor: Colors.red,
+                            ),
                           );
                         }
                       },
@@ -87,6 +100,13 @@ class _LoginPageState extends State<LoginPage> {
                           ? const CircularProgressIndicator(color: Colors.white)
                           : const Text('Ingresar'),
                     ),
+                  ),
+
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pushNamed(context, AppRoutes.register); // Asegúrate de tener declarada esta ruta en tu router
+                    },
+                    child: const Text('¿No tienes cuenta? Regístrate aquí'),
                   ),
                 ],
               ),

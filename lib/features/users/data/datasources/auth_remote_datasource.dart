@@ -32,4 +32,21 @@ class AuthRemoteDataSource {
       throw Exception('Error al iniciar sesión: Credenciales inválidas');
     }
   }
+
+  // Añade esto en tu AuthRemoteDataSource
+  Future<bool> register(String nombre, String usuario, String correo, String password) async {
+    final response = await apiClient.post('/usuarios/registro', body: {
+      "nombre": nombre,
+      "usuario": usuario,
+      "correo": correo,
+      "contraseña": password // Ojo: tu API espera la "ñ" según la documentación
+    });
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return true;
+    } else {
+      // Si la API devuelve error (ej. usuario ya existe), lo capturamos
+      throw Exception('Error al registrar: verifica tus datos o el usuario ya existe');
+    }
+  }
 }

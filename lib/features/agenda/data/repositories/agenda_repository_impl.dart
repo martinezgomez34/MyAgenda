@@ -1,6 +1,7 @@
 import '../../domain/entities/agenda_entity.dart';
 import '../../domain/repositories/agenda_repository.dart';
 import '../datasources/agenda_remote_datasource.dart';
+import 'dart:typed_data';
 
 class AgendaRepositoryImpl implements AgendaRepository {
   final AgendaRemoteDataSource remoteDataSource;
@@ -22,9 +23,15 @@ class AgendaRepositoryImpl implements AgendaRepository {
     await remoteDataSource.deleteAgenda(id);
   }
 
-  // Aquí está el método uploadMedia que faltaba
   @override
-  Future<bool> uploadMedia(int agendaId, String filePath) async {
-    return await remoteDataSource.uploadMedia(agendaId, filePath);
+  Future<bool> uploadMedia(int agendaId, Uint8List bytes, String fileName) async {
+    // Se los pasamos directamente al remote data source
+    return await remoteDataSource.uploadMedia(agendaId, bytes, fileName);
+  }
+
+  @override
+  Future<void> updateAgenda(int id, String titulo, String descripcion, String tipo) async {
+    // Simplemente delegamos la tarea al origen de datos
+    await remoteDataSource.updateAgenda(id, titulo, descripcion, tipo);
   }
 }

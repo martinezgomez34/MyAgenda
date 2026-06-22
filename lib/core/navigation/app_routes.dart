@@ -1,9 +1,10 @@
-import 'package:agenda/features/agenda/presentation/pages/dashboard_page.dart';
 import 'package:flutter/material.dart';
+
+import '../../features/agenda/presentation/pages/dashboard_page.dart';
 import '../../features/users/presentation/pages/login_page.dart';
+import '../../features/users/presentation/pages/register_page.dart'; // 🔥 1. Agregamos esta importación
 
 class AppRoutes {
-  // Constantes de rutas para evitar errores de tipeo
   static const String login = '/login';
   static const String register = '/register';
   static const String dashboard = '/dashboard';
@@ -13,12 +14,11 @@ class AppRoutes {
       case login:
         return MaterialPageRoute(builder: (_) => const LoginPage());
 
+      case register:
+        return MaterialPageRoute(builder: (_) => const RegisterPage());
 
       case dashboard:
         return MaterialPageRoute(builder: (_) => const DashboardPage());
-    // Aquí agregaremos las demás rutas a medida que construyamos los features
-    // case register:
-    //   return MaterialPageRoute(builder: (_) => const RegisterPage());
 
       default:
         return MaterialPageRoute(

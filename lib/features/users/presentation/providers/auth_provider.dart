@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../domain/entities/user_entity.dart';
 
-class AuthProvider extends ChangeNotifier { // Extiende ChangeNotifier [cite: 11]
+class AuthProvider extends ChangeNotifier {
   final AuthRepository repository;
+  UserEntity? _user;
+  UserEntity? get user => _user;
 
   AuthProvider({required this.repository});
 
@@ -15,20 +18,39 @@ class AuthProvider extends ChangeNotifier { // Extiende ChangeNotifier [cite: 11
   Future<bool> login(String usuario, String password) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners(); // Notifica a los listeners del cambio [cite: 12]
+    notifyListeners();
 
     try {
-      final user = await repository.login(usuario, password);
-      // Aquí normalmente guardarías el token (user.token) en almacenamiento local seguro
+      final loggedUser = await repository.login(usuario, password);
+
+      _user = loggedUser;
 
       _isLoading = false;
       notifyListeners();
-      return true; // Login exitoso
+      return true;
     } catch (e) {
       _isLoading = false;
       _errorMessage = e.toString().replaceAll('Exception: ', '');
       notifyListeners();
-      return false; // Falló el login
+      return false;
+    }
+  }
+
+  Future<bool> register(String nombre, String usuario, String correo, String password) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final success = await repository.register(nombre, usuario, correo, password);
+      _isLoading = false;
+      notifyListeners();
+      return success;
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
+      return false;
     }
   }
 }
